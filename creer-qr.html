@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Créer le QR code du cadeau</title>
+<style>
+:root{color-scheme:light;--texte:#1d2733;--gris:#5b6673;--trait:#cfd5dc;--accent:#c23a26}
+*{box-sizing:border-box}
+body{margin:0;padding:32px 20px;color:var(--texte);background:#fff;font:16px/1.5 system-ui,"Segoe UI",sans-serif}
+.page{max-width:860px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px 48px;align-items:start}
+h1{font-size:1.6rem;line-height:1.2;margin:0 0 4px;grid-column:1/-1}
+label{display:block;font-weight:600;margin:0 0 16px}
+label small{display:block;font-weight:400;color:var(--gris)}
+input{width:100%;margin-top:4px;padding:10px 12px;font:inherit;border:1px solid var(--trait);border-radius:6px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+canvas{width:100%;image-rendering:pixelated;border:1px solid var(--trait);display:block}
+.boutons{display:grid;gap:8px;margin-top:16px}
+button,.lien{padding:10px 14px;font:inherit;font-weight:600;text-align:center;border:1px solid var(--accent);border-radius:6px;background:#fff;color:var(--accent);cursor:pointer;text-decoration:none}
+#png{background:var(--accent);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+#etat{min-height:3em;margin:12px 0 0;color:var(--gris)}
+@media(max-width:700px){.page{grid-template-columns:minmax(0,1fr)}}
+@media print{h1,form,.boutons,#etat{display:none}.page{display:block}canvas{width:7cm;margin:auto;border:0}}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Créer le QR code du cadeau</h1>
+  <form id="f" autocomplete="off">
+    <label>Adresse du site en ligne<input id="url" type="url" placeholder="https://…"></label>
+    <label>Prénom de la personne<input id="prenom" maxlength="20"></label>
+    <label>De la part de<input id="de" maxlength="20"></label>
+    <label>Petit message<input id="message" maxlength="60"></label>
+    <label>Code Steam<small>Il reste sur cet ordinateur et dans le QR code. Toute personne qui a le QR code peut lire ce code.</small><input id="code" maxlength="30" spellcheck="false"></label>
+  </form>
+  <div>
+    <canvas id="qr" width="300" height="300" role="img" aria-label="QR code du cadeau"></canvas>
+    <p id="etat" role="status"></p>
+    <div class="boutons">
+      <button id="png" disabled>Télécharger le QR code</button>
+      <button id="imprimer" disabled>Imprimer</button>
+      <a class="lien" id="apercu" target="_blank" href="site/index.html">Aperçu du cadeau</a>
+    </div>
+  </div>
+</div>
+<script>
+/* QR code : mode octets, correction M, versions 1 à 10. */
+// [octets de correction par bloc, tailles de données des blocs]
+const BLOCS = [null,[10,[16]],[16,[28]],[26,[44]],[18,[32,32]],[24,[43,43]],[16,[27,27,27,27]],[18,[31,31,31,31]],
+  [22,[38,38,39,39]],[22,[36,36,36,37,37]],[26,[43,43,43,43,44]]];
+const ALIGN = [null,[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50]];
+const MASQUES = [(x,y)=>(x+y)%2,(x,y)=>y%2,(x,y)=>x%3,(x,y)=>(x+y)%3,(x,y)=>((x/3|0)+(y/2|0))%2,
+  (x,y)=>x*y%2+x*y%3,(x,y)=>(x*y%2+x*y%3)%2,(x,y)=>((x+y)%2+x*y%3)%2];
+function mul(a,b){let r=0;for(let i=7;i>=0;i--){r=(r<<1)^((r>>>7)*0x11d);r^=((b>>>i)&1)*a}return r}
+function correction(data,n){
+  const g=Array(n).fill(0);g[n-1]=1;let racine=1;
+  for(let i=0;i<n;i++){for(let j=0;j<n;j++){g[j]=mul(g[j],racine);if(j+1<n)g[j]^=g[j+1]}racine=mul(racine,2)}
+  const r=Array(n).fill(0);
+  for(const b of data){const f=b^r.shift();r.push(0);g.forEach((c,i)=>r[i]^=mul(c,f))}
+  return r;
+}
+function creerQR(texte){
+  const oct=[...new TextEncoder().encode(texte)];
+  let v=1,cap;
+  for(;;v++){
+    if(v>10)return null;
+    cap=BLOCS[v][1].reduce((a,b)=>a+b);
+    if(oct.length*8+4+(v<10?8:16)<=cap*8)break;
+  }
+  const bits=[],put=(val,n)=>{for(let i=n-1;i>=0;i--)bits.push((val>>>i)&1)};
+  put(4,4);put(oct.length,v<10?8:16);oct.forEach(o=>put(o,8));
+  put(0,Math.min(4,cap*8-bits.length));while(bits.length%8)bits.push(0);
+  for(let p=0xEC;bits.length<cap*8;p^=0xEC^0x11)put(p,8);
+  const data=[];for(let i=0;i<bits.length;i+=8)data.push(parseInt(bits.slice(i,i+8).join(''),2));
+  const [nec,tailles]=BLOCS[v];let pos=0;
+  const bl=tailles.map(t=>data.slice(pos,pos+=t)),ec=bl.map(b=>correction(b,nec)),flux=[];
+  for(let i=0;i<Math.max(...tailles);i++)bl.forEach(b=>{if(i<b.length)flux.push(b[i])});
+  for(let i=0;i<nec;i++)ec.forEach(e=>flux.push(e[i]));
+
+  const n=v*4+17,m=Array.from({length:n},()=>Array(n).fill(0)),fixe=m.map(l=>l.slice());
+  const set=(x,y,c)=>{m[y][x]=c?1:0;fixe[y][x]=1};
+  for(let i=0;i<n;i++){set(6,i,i%2==0);set(i,6,i%2==0)}
+  for(const [cx,cy] of [[3,3],[n-4,3],[3,n-4]])
+    for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
+      const d=Math.max(Math.abs(dx),Math.abs(dy)),x=cx+dx,y=cy+dy;
+      if(x>=0&&x<n&&y>=0&&y<n)set(x,y,d!=2&&d!=4);
+    }
+  const al=ALIGN[v],k=al.length-1;
+  al.forEach((ax,i)=>al.forEach((ay,j)=>{
+    if((i==0&&j==0)||(i==0&&j==k)||(i==k&&j==0))return;
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(ax+dx,ay+dy,Math.max(Math.abs(dx),Math.abs(dy))!=1);
+  }));
+  const format=masque=>{
+    const d=masque;let r=d; // niveau M = 00
+    for(let i=0;i<10;i++)r=(r<<1)^((r>>>9)*0x537);
+    const b=(d<<10|r)^0x5412,bit=i=>(b>>>i)&1;
+    for(let i=0;i<=5;i++)set(8,i,bit(i));
+    set(8,7,bit(6));set(8,8,bit(7));set(7,8,bit(8));
+    for(let i=9;i<15;i++)set(14-i,8,bit(i));
+    for(let i=0;i<8;i++)set(n-1-i,8,bit(i));
+    for(let i=8;i<15;i++)set(8,n-15+i,bit(i));
+    set(8,n-8,1);
+  };
+  format(0);
+  if(v>=7){
+    let r=v;for(let i=0;i<12;i++)r=(r<<1)^((r>>>11)*0x1F25);
+    const b=v<<12|r;
+    for(let i=0;i<18;i++){const a=n-11+i%3,c=i/3|0;set(a,c,(b>>>i)&1);set(c,a,(b>>>i)&1)}
+  }
+  let i=0;
+  for(let d=n-1;d>=1;d-=2){
+    if(d==6)d=5;
+    for(let t=0;t<n;t++)for(let j=0;j<2;j++){
+      const x=d-j,y=((d+1)&2)==0?n-1-t:t;
+      if(!fixe[y][x]&&i<flux.length*8){m[y][x]=(flux[i>>>3]>>>(7-(i&7)))&1;i++}
+    }
+  }
+  const masquer=q=>{for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(!fixe[y][x]&&MASQUES[q](x,y)==0)m[y][x]^=1};
+  const score=()=>{
+    let s=0,noirs=0;
+    for(const g of [m,m[0].map((_,x)=>m.map(l=>l[x]))])for(const l of g){
+      const t=l.join('');
+      for(const suite of t.match(/0+|1+/g))if(suite.length>=5)s+=suite.length-2;
+      for(let q=0;q+11<=n;q++){const w=t.substr(q,11);if(w=='10111010000'||w=='00001011101')s+=40}
+    }
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      noirs+=m[y][x];
+      if(x&&y&&m[y][x]==m[y-1][x]&&m[y][x]==m[y][x-1]&&m[y][x]==m[y-1][x-1])s+=3;
+    }
+    return s+Math.floor(Math.abs(noirs*20-n*n*10)/(n*n))*10;
+  };
+  let mieux=0,min=Infinity;
+  for(let q=0;q<8;q++){masquer(q);format(q);const s=score();if(s<min){min=s;mieux=q}masquer(q)}
+  masquer(mieux);format(mieux);
+  return m;
+}
+
+const $=id=>document.getElementById(id);
+function fragment(){
+  const t=['prenom','de','message','code'].map(k=>$(k).value.trim()).join('\n');
+  return btoa(String.fromCharCode(...new TextEncoder().encode(t))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function maj(){
+  const f=fragment(),c=$('qr'),g=c.getContext('2d');
+  $('apercu').href='site/index.html#'+f;
+  let m=null,msg='';
+  const u=$('url').value.trim();
+  if(!/^https?:\/\/[^\s/]+\.[^\s]+$/.test(u))msg='Indique l’adresse du site en ligne pour obtenir le QR code.';
+  else{
+    m=creerQR(u.split('#')[0]+'#'+f);
+    msg=m?($('code').value.trim()?'QR code prêt. Scanne-le avec ton téléphone avant de l’offrir.':'QR code prêt, mais sans code Steam.'):'Trop long pour le QR code : raccourcis le message.';
+  }
+  if(m){
+    const e=12;c.width=c.height=(m.length+8)*e;
+    g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.fillStyle='#000';
+    m.forEach((l,y)=>l.forEach((p,x)=>{if(p)g.fillRect((x+4)*e,(y+4)*e,e,e)}));
+  }else{c.width=c.height=300;g.fillStyle='#f3f5f7';g.fillRect(0,0,300,300)}
+  $('etat').textContent=msg;
+  $('png').disabled=$('imprimer').disabled=!m;
+}
+$('f').oninput=maj;$('f').onsubmit=e=>e.preventDefault();
+$('png').onclick=()=>{const a=document.createElement('a');a.download='qr-cadeau.png';a.href=$('qr').toDataURL('image/png');a.click()};
+$('imprimer').onclick=()=>print();
+maj();
+</script>
+</body>
+</html>
