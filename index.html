@@ -173,7 +173,11 @@ TEXTE_GEANT.replace(/ (?=[!?])/g, '\u00a0').split(' ').forEach((mot, n) => {
 function tailleGeant(){ // le mot le plus long prend toute la largeur
   $('geant').style.fontSize = '100px';
   const large = Math.max(...[...$('geant').children].map(m => m.offsetWidth));
-  $('geant').style.fontSize = Math.min(80*innerWidth/large, innerHeight*.17) + 'px';
+  let t = Math.min(80*innerWidth/large, innerHeight*.17);
+  $('geant').style.fontSize = t + 'px';
+  // sur deux lignes, ne pas descendre sur les mèmes
+  t *= Math.min(1, innerHeight*.17/$('geant').offsetHeight);
+  $('geant').style.fontSize = t + 'px';
 }
 tailleGeant(); addEventListener('resize', tailleGeant);
 
