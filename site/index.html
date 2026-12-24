@@ -152,7 +152,6 @@ body.calme *{animation:none!important;transition:none!important}
       <span class="face dos" aria-hidden="true">
         <span id="prix">50 €</span>
         <span id="code"></span>
-        <small id="signature"></small>
       </span>
     </button>
   </div></div></div>
@@ -186,7 +185,7 @@ function lireCadeau(){
     const b = atob(location.hash.slice(1).replace(/-/g,'+').replace(/_/g,'/'));
     champs = new TextDecoder().decode(Uint8Array.from(b, c => c.charCodeAt(0))).split('\n');
   }catch(e){}
-  const [prenom='', de='', message='', code=''] = champs;
+  const [prenom='', , message='', code=''] = champs;
   codeCadeau = code;
   const titre = prenom ? prenom + ', c’est pour toi !' : 'C’est pour toi !';
   $('titre').textContent = '';
@@ -205,7 +204,6 @@ function lireCadeau(){
   });
   $('message').textContent = message || 'clique sur la carte !!!';
   $('code').textContent = code;
-  $('signature').textContent = de ? 'De la part de ' + de : '';
 }
 lireCadeau();
 addEventListener('hashchange', () => location.reload());

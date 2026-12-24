@@ -30,7 +30,6 @@ button:disabled{opacity:.45;cursor:not-allowed}
   <form id="f" autocomplete="off">
     <label>Adresse du site en ligne<input id="url" type="url" placeholder="https://…"></label>
     <label>Prénom de la personne<input id="prenom" maxlength="20"></label>
-    <label>De la part de<input id="de" maxlength="20"></label>
     <label>Petit message<input id="message" maxlength="60"></label>
     <label>Code Steam<small>Il reste sur cet ordinateur et dans le QR code. Toute personne qui a le QR code peut lire ce code.</small><input id="code" maxlength="30" spellcheck="false"></label>
   </form>
@@ -138,7 +137,7 @@ function creerQR(texte){
 
 const $=id=>document.getElementById(id);
 function fragment(){
-  const t=['prenom','de','message','code'].map(k=>$(k).value.trim()).join('\n');
+  const t=['prenom','','message','code'].map(k=>k&&$(k).value.trim()).join('\n');
   return btoa(String.fromCharCode(...new TextEncoder().encode(t))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
 function maj(){
